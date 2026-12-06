@@ -58,6 +58,11 @@ DEFAULT_PROXY_LIST_URLS = [
     "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/all.txt",
     "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt",
     "https://raw.githubusercontent.com/mmpx12/proxy-list/master/proxies.txt",
+    "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=all&ssl=yes&anonymity=all",
+    "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/http/data.txt",
+    "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/socks5/data.txt",
+    "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/https.txt",
+    "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/socks5.txt",
 ]
 PROXY_LIST_CACHE: dict[str, object] = {"loaded_at": 0.0, "urls": (), "proxies": []}
 PROXY_HEALTH_CACHE: dict[str, dict[str, object]] = {}
@@ -94,7 +99,7 @@ class TranscriptSettings:
     proxy_list_urls: list[str] | None = None
     proxy_list_protocols: list[str] | None = None
     proxy_list_refresh_seconds: int = 3600
-    proxy_list_max_proxies: int = 2000
+    proxy_list_max_proxies: int = 4000
     proxy_timeout_seconds: float = 10.0
     proxy_bad_cooldown_seconds: int = 3600
     proxy_blocked_cooldown_seconds: int = 21600
@@ -612,21 +617,38 @@ def _candidate_proxy_tokens(text: str) -> list[str]:
     return tokens
 
 
-def _proxy_from_raw_list_token(token: str, allowed_protocols: list[str] | None = None) -> str | None:
+def _proxy_from_raw_list_token(
+    token: str,
+    allowed_protocols: list[str] | None = None,
+    default_scheme: str = "http",
+) -> str | None:
     allowed = {item.lower() for item in (allowed_protocols or ["http", "https"])}
+    if "socks5" in allowed:
+        allowed.add("socks5h")
     match = PROXY_TOKEN_RE.match((token or "").strip())
     if not match:
         return None
 
-    scheme = (match.group("scheme") or "http").lower()
+    scheme = (match.group("scheme") or default_scheme or "http").lower()
     if scheme not in allowed:
         return None
+    if scheme == "socks5":
+        scheme = "socks5h"
 
     port = int(match.group("port"))
     if port < 1 or port > 65535:
         return None
 
     return f"{scheme}://{match.group('host')}:{port}"
+
+
+def _default_scheme_for_proxy_list_url(url: str) -> str:
+    lower = (url or "").lower()
+    if "socks5" in lower:
+        return "socks5"
+    if lower.endswith("https.txt"):
+        return "https"
+    return "http"
 
 
 def _load_raw_proxy_lists(settings: TranscriptSettings, log: Callable[..., None] | None = None) -> list[str]:
@@ -657,8 +679,9 @@ def _load_raw_proxy_lists(settings: TranscriptSettings, log: Callable[..., None]
                 continue
 
             before = len(proxies)
+            default_scheme = _default_scheme_for_proxy_list_url(url)
             for token in _candidate_proxy_tokens(response.text):
-                proxy_url = _proxy_from_raw_list_token(token, protocols)
+                proxy_url = _proxy_from_raw_list_token(token, protocols, default_scheme=default_scheme)
                 if proxy_url and proxy_url not in seen:
                     seen.add(proxy_url)
                     proxies.append(proxy_url)
@@ -994,7 +1017,7 @@ def settings_from_env() -> TranscriptSettings:
     ]
     proxy_list_protocols = [
         item.strip().lower()
-        for item in os.getenv("TRANSCRIPT_PROXY_LIST_PROTOCOLS", "http,https").split(",")
+        for item in os.getenv("TRANSCRIPT_PROXY_LIST_PROTOCOLS", "http,https,socks5").split(",")
         if item.strip()
     ]
     oneproxy_min_quality = os.getenv("ONEPROXY_MIN_QUALITY")
@@ -1029,9 +1052,9 @@ def settings_from_env() -> TranscriptSettings:
         oneproxy_strategy=os.getenv("ONEPROXY_STRATEGY", "quality"),
         oneproxy_max_latency=int(oneproxy_max_latency) if oneproxy_max_latency else None,
         proxy_list_urls=proxy_list_urls or DEFAULT_PROXY_LIST_URLS,
-        proxy_list_protocols=proxy_list_protocols or ["http", "https"],
+        proxy_list_protocols=proxy_list_protocols or ["http", "https", "socks5"],
         proxy_list_refresh_seconds=int(os.getenv("TRANSCRIPT_PROXY_LIST_REFRESH_SECONDS", "3600")),
-        proxy_list_max_proxies=int(os.getenv("TRANSCRIPT_PROXY_LIST_MAX_PROXIES", "2000")),
+        proxy_list_max_proxies=int(os.getenv("TRANSCRIPT_PROXY_LIST_MAX_PROXIES", "4000")),
         proxy_timeout_seconds=float(os.getenv("TRANSCRIPT_PROXY_TIMEOUT_SECONDS", "10.0")),
         proxy_bad_cooldown_seconds=int(os.getenv("TRANSCRIPT_PROXY_BAD_COOLDOWN_SECONDS", "3600")),
         proxy_blocked_cooldown_seconds=int(os.getenv("TRANSCRIPT_PROXY_BLOCKED_COOLDOWN_SECONDS", "21600")),

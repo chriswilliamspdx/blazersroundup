@@ -126,6 +126,34 @@ class AuditOptimizationTests(unittest.TestCase):
         self.assertEqual(reason, "no_keyword")
         self.assertEqual(budget["used"], 0)
 
+    def test_socks5_proxy_tokens_supported_when_enabled(self):
+        self.assertEqual(
+            transcript_providers._proxy_from_raw_list_token(
+                "socks5://9.9.9.9:1080", allowed_protocols=["http", "https", "socks5"]
+            ),
+            "socks5h://9.9.9.9:1080",
+        )
+        self.assertEqual(
+            transcript_providers._proxy_from_raw_list_token(
+                "9.9.9.9:1080",
+                allowed_protocols=["http", "https", "socks5"],
+                default_scheme="socks5",
+            ),
+            "socks5h://9.9.9.9:1080",
+        )
+        self.assertEqual(
+            transcript_providers._default_scheme_for_proxy_list_url(
+                "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/socks5.txt"
+            ),
+            "socks5",
+        )
+        self.assertEqual(
+            transcript_providers._default_scheme_for_proxy_list_url(
+                "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/https.txt"
+            ),
+            "https",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
