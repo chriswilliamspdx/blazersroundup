@@ -1,5 +1,5 @@
 {
-  "verified_on": "2026-09-05",
+  "verified_on": "2026-12-06",
   "status_max_age_days": 14,
   "entities": [
     {
@@ -8,7 +8,7 @@
       "aliases": [
         "jason kent"
       ],
-      "role": "Portland Trail Blazers player listed on NBA roster; contract status not independently asserted",
+      "role": "Portland Trail Blazers two-way player listed on NBA roster",
       "source": "https://www.nba.com/team/1610612757/blazers"
     },
     {
@@ -39,7 +39,7 @@
         "blake wesly",
         "blake westley"
       ],
-      "role": "Portland Trail Blazers player listed on NBA roster; contract status not independently asserted",
+      "role": "former Portland Trail Blazers player (joined LA Clippers organization for 2026-27)",
       "source": "https://www.nba.com/team/1610612757/blazers"
     },
     {
@@ -72,7 +72,9 @@
         "denny avdia",
         "danny avdija",
         "deni avidja",
-        "deni avidia"
+        "deni avidia",
+        "demi avdija",
+        "deni avdya"
       ],
       "role": "Portland Trail Blazers player listed on NBA roster",
       "source": "https://www.nba.com/team/1610612757/blazers"
@@ -123,7 +125,8 @@
         "young hansen",
         "yang hanson",
         "young hanson",
-        "yan hansen"
+        "yan hansen",
+        "hansen yang"
       ],
       "role": "Portland Trail Blazers roster listing",
       "source": "https://www.nba.com/team/1610612757/blazers"
@@ -147,7 +150,7 @@
       "aliases": [
         "jeremy sohan"
       ],
-      "role": "Portland Trail Blazers roster listing",
+      "role": "former Portland Trail Blazers player (waived October 17, 2026)",
       "source": "https://www.nba.com/team/1610612757/blazers"
     },
     {
@@ -156,7 +159,9 @@
       "aliases": [
         "donovan clingon",
         "donovan clinken",
-        "donovan clingen"
+        "donovan clingen",
+        "donovan klingon",
+        "donavan clingan"
       ],
       "role": "Portland Trail Blazers roster listing",
       "source": "https://www.nba.com/team/1610612757/blazers"
@@ -168,7 +173,9 @@
         "veet krejci",
         "vit crejci",
         "vite krejci",
-        "vit kreichee"
+        "vit kreichee",
+        "vit kraychee",
+        "veet kraychee"
       ],
       "role": "Portland Trail Blazers roster listing",
       "source": "https://www.nba.com/team/1610612757/blazers"
@@ -179,7 +186,9 @@
       "aliases": [
         "tumani camara",
         "toumani camera",
-        "toumani kamara"
+        "toumani kamara",
+        "too many camara",
+        "tomani camara"
       ],
       "role": "Portland Trail Blazers roster listing",
       "source": "https://www.nba.com/team/1610612757/blazers"
@@ -225,7 +234,7 @@
       "aliases": [
         "james posy"
       ],
-      "role": "Portland Trail Blazers assistant coach",
+      "role": "former Portland Trail Blazers assistant coach",
       "source": "https://www.nba.com/team/1610612757/blazers"
     },
     {
@@ -243,15 +252,55 @@
       "aliases": [
         "ronny burrell"
       ],
-      "role": "Portland Trail Blazers assistant coach",
+      "role": "former Portland Trail Blazers assistant coach",
       "source": "https://www.nba.com/team/1610612757/blazers"
     },
     {
       "id": "nate_bjorkgren",
       "name": "Nate Bjorkgren",
       "aliases": [],
+      "role": "Portland Trail Blazers special assistant to head coach and operations",
+      "source": "https://www.nba.com/team/1610612757/blazers"
+    },
+    {
+      "id": "jay_triano",
+      "name": "Jay Triano",
+      "aliases": [
+        "jay treeano",
+        "j triano"
+      ],
       "role": "Portland Trail Blazers assistant coach",
       "source": "https://www.nba.com/team/1610612757/blazers"
+    },
+    {
+      "id": "mike_williams",
+      "name": "Mike Williams",
+      "aliases": [],
+      "role": "Portland Trail Blazers assistant coach",
+      "source": "https://www.nba.com/team/1610612757/blazers"
+    },
+    {
+      "id": "gilbert_abraham",
+      "name": "Gilbert Abraham",
+      "aliases": [],
+      "role": "Portland Trail Blazers assistant coach and director of player development",
+      "source": "https://www.nba.com/team/1610612757/blazers"
+    },
+    {
+      "id": "leron_black",
+      "name": "Leron Black",
+      "aliases": [
+        "laron black"
+      ],
+      "role": "Portland Trail Blazers assistant coach",
+      "source": "https://www.nba.com/team/1610612757/blazers"
+    },
+    {
+      "id": "ameer_bahhur",
+      "name": "Ameer Bahhur",
+      "aliases": [],
+      "role": "Rip City Remix head coach",
+      "source": "https://www.nba.com/blazers/frontoffice"
     },
     {
       "id": "joe_cronin",
@@ -384,7 +433,7 @@
       "aliases": [
         "sergey oliva"
       ],
-      "role": "Portland Trail Blazers assistant general manager; current status requires follow-up verification",
+      "role": "former Portland Trail Blazers assistant general manager",
       "source": "https://www.nba.com/news/trail-blazers-fined-scouting-rules"
     },
     {
@@ -393,7 +442,7 @@
       "aliases": [
         "dewayne hankins"
       ],
-      "role": "Portland Trail Blazers president, business operations",
+      "role": "Portland Trail Blazers president, business operations (stepping down at end of December 2026)",
       "source": "https://www.nba.com/blazers/dewayne-hankins"
     },
     {
@@ -402,7 +451,7 @@
       "aliases": [
         "joe loomis"
       ],
-      "role": "Portland Trail Blazers executive vice president, chief financial officer",
+      "role": "Portland Trail Blazers executive vice president, CFO and interim president of business operations",
       "source": "https://www.nba.com/blazers/frontoffice"
     },
     {

@@ -5,7 +5,6 @@ keywords_positive:
 - Jayson Kent
 - Damian Lillard
 - Scoot Henderson
-- Blake Wesley
 - Chris Youngblood
 - Jrue Holiday
 - Deni Avdija
@@ -15,24 +14,24 @@ keywords_positive:
 - Branden Carlson
 - Yang Hansen
 - Shaedon Sharpe
-- Jeremy Sochan
 - Donovan Clingan
 - Vit Krejci
 - Toumani Camara
 - Robert Williams III
 - Sidy Cissoko
 - Micah Nori
-- James Posey
+- Jay Triano
+- Mike Williams
 - Quinton Crawford
-- Ronnie Burrell
+- Gilbert Abraham
+- Leron Black
 - Nate Bjorkgren
+- Ameer Bahhur
 - Joe Cronin
 - Andrae Patterson
 - Dewayne Hankins
 - Joe Loomis
 - Galen Davies
-- Sergi Oliva
-- Sergey Oliva
 - Tom Dundon
 - Marc Zahr
 - Stan Middleman
@@ -50,8 +49,6 @@ keywords_positive:
 - Damian Lilliard
 - Scott Henderson
 - Scoot Hendersen
-- Blake Wesly
-- Blake Westley
 - Chris Young Blood
 - Drew Holiday
 - Jrue Holliday
@@ -63,6 +60,8 @@ keywords_positive:
 - Danny Avdija
 - Deni Avidja
 - Deni Avidia
+- Demi Avdija
+- Deni Avdya
 - John Tonjay
 - Mika Potter
 - John Morant
@@ -74,22 +73,28 @@ keywords_positive:
 - Yang Hanson
 - Young Hanson
 - Yan Hansen
+- Hansen Yang
 - Shaydon Sharp
 - Shaden Sharp
 - Shaeden Sharpe
 - Shadeon Sharpe
 - Shaedon Sharp
-- Jeremy Sohan
 - Donovan Clingon
 - Donovan Clinken
 - Donovan Clingen
+- Donovan Klingon
+- Donavan Clingan
 - Veet Krejci
 - Vit Crejci
 - Vite Krejci
 - Vit Kreichee
+- Vit Kraychee
+- Veet Kraychee
 - Tumani Camara
 - Toumani Camera
 - Toumani Kamara
+- Too Many Camara
+- Tomani Camara
 - Robert Williams
 - Rob Williams
 - Robert William
@@ -102,9 +107,10 @@ keywords_positive:
 - Micah Nory
 - Micha Nori
 - Mika Nory
-- James Posy
+- Jay Treeano
+- J Triano
 - Quenton Crawford
-- Ronny Burrell
+- LaRon Black
 - Joe Cronan
 - Andre Patterson
 - Tom Dundin
@@ -125,7 +131,6 @@ keywords_search:
 - Jayson Kent
 - Damian Lillard
 - Scoot Henderson
-- Blake Wesley
 - Chris Youngblood
 - Jrue Holiday
 - Deni Avdija
@@ -135,7 +140,6 @@ keywords_search:
 - Branden Carlson
 - Yang Hansen
 - Shaedon Sharpe
-- Jeremy Sochan
 - Donovan Clingan
 - Vit Krejci
 - Toumani Camara
@@ -143,10 +147,13 @@ keywords_search:
 - Robert Williams III
 - Sidy Cissoko
 - Micah Nori
-- James Posey
+- Jay Triano
+- Mike Williams
 - Quinton Crawford
-- Ronnie Burrell
+- Gilbert Abraham
+- Leron Black
 - Nate Bjorkgren
+- Ameer Bahhur
 - Joe Cronin
 - Andrae Patterson
 - Tom Dundon
@@ -163,26 +170,27 @@ keywords_search:
 - Dewayne Hankins
 - Joe Loomis
 - Galen Davies
-- Sergi Oliva
 keywords_context_required:
 - Micah Nori
 - Mika Nori
 - Micah Nory
 - Micha Nori
 - Mika Nory
-- James Posey
-- James Posy
+- Jay Triano
+- Jay Treeano
+- J Triano
+- Mike Williams
 - Quinton Crawford
 - Quenton Crawford
-- Ronnie Burrell
-- Ronny Burrell
+- Gilbert Abraham
+- Leron Black
+- LaRon Black
 - Nate Bjorkgren
+- Ameer Bahhur
 - Joe Cronin
 - Joe Cronan
 - Andrae Patterson
 - Andre Patterson
-- Sergi Oliva
-- Sergey Oliva
 - Dewayne Hankins
 - Joe Loomis
 - Galen Davies
@@ -271,9 +279,9 @@ national_feeds:
 - rss: https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/77a6df17-4a8a-4929-ac1b-b088010683dd/e3575515-668a-4eb8-8c52-b0880106843a/podcast.rss
   youtube_search: Club 520 Podcast
   youtube_channel_id: UCoA3lm9UTWDWK8Z1kcoWQcA
-- rss: https://feeds.megaphone.fm/the-ryen-russillo-podcast
-  youtube_search: The Ryen Russillo Podcast
-  youtube_channel_id: UChileQ5510GGzlgwvRqyiFA
+- youtube_search: The Ryen Russillo Show
+  youtube_handle: '@RyenRussilloShow'
+  youtube_channel_url: https://www.youtube.com/@RyenRussilloShow
 - rss: https://feeds.megaphone.fm/NSM6725424107
   youtube_search: RealGM Radio
   youtube_channel_id: UCX97uPIBC1XYUsK43wXpLYA
@@ -307,6 +315,18 @@ national_feeds:
 - youtube_search: The Old Man and the Three
   youtube_handle: '@OLDMANANDTHREE'
   youtube_channel_url: https://www.youtube.com/@OLDMANANDTHREE
+- youtube_search: The Dunker Spot (Yahoo Sports NBA)
+  youtube_handle: '@YahooNBA'
+  youtube_channel_url: https://www.youtube.com/@YahooNBA
+- youtube_search: Six Trophies
+  youtube_handle: '@Six-Trophies'
+  youtube_channel_url: https://www.youtube.com/@Six-Trophies
+- youtube_search: 7PM in Brooklyn
+  youtube_handle: '@7PMinBrooklyn'
+  youtube_channel_url: https://www.youtube.com/@7PMinBrooklyn
+- youtube_search: KG Certified
+  youtube_handle: '@KGCertified'
+  youtube_channel_url: https://www.youtube.com/@KGCertified
 blazers_feeds:
 - rss: http://feeds.megaphone.fm/lockedonblazers
   show_name: Locked On Blazers
@@ -318,7 +338,6 @@ blazers_feeds:
 - rss: https://feeds.simplecast.com/XZ1wZfs_
   youtube_search: 'Jacked Ramsays: A Portland Trail Blazers Podcast'
   youtube_channel_id: UCmNEPBzNMTHbc25O_v3IlXg
-  scan_streams: true
 - rss: http://feeds.megaphone.fm/blazerfocused
   youtube_search: Blazer Focused
   youtube_channel_id: UCra-NCIxn2Xl3Ssr5kqvuYA
@@ -335,7 +354,6 @@ blazers_feeds:
 - rss: https://sagedigital.libsyn.com/rss
   youtube_search: Holy Backboard
   youtube_channel_id: UCSO0QAQiFPKQaMXBpBgNfLg
-  scan_streams: true
 - rss: https://feeds.megaphone.fm/ROMN6537468398
   youtube_search: We Like the Blazers
   youtube_channel_id: UCYvinFUqrrxarIqPU5trZig

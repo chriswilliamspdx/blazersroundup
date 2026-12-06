@@ -122,6 +122,55 @@ def first_keyword_hit(segments: list[tuple[float, float, str]], keywords: list[s
     return None, None
 
 
+def best_keyword_hit(
+    segments: list[tuple[float, float, str]],
+    keywords: list[str],
+    cluster_gap_seconds: int = 120,
+    teaser_cutoff_seconds: int = 180,
+) -> tuple[int | None, str | None]:
+    """Return the start of the most substantive Blazers keyword cluster.
+
+    Avoids jumping to a 1-2 line cold-open podcast teaser in the first 3 minutes
+    when a denser Blazers discussion occurs later in the episode.
+    """
+    normalized_keywords = [
+        _normalize_for_match(keyword)
+        for keyword in keywords
+        if _normalize_for_match(keyword)
+    ]
+    if not normalized_keywords:
+        return None, None
+
+    hits: list[tuple[int, str]] = []
+    for start, _duration, text in segments:
+        normalized_text = _normalize_for_match(text)
+        if any(keyword in normalized_text for keyword in normalized_keywords) or any(
+            _fuzzy_phrase_hit(keyword, text) for keyword in normalized_keywords
+        ):
+            hits.append((int(math.floor(start)), text))
+
+    if not hits:
+        return None, None
+
+    clusters: list[list[tuple[int, str]]] = [[hits[0]]]
+    for hit in hits[1:]:
+        if hit[0] - clusters[-1][-1][0] <= cluster_gap_seconds:
+            clusters[-1].append(hit)
+        else:
+            clusters.append([hit])
+
+    if len(clusters) == 1:
+        return clusters[0][0]
+
+    first = clusters[0]
+    best = max(clusters, key=lambda cluster: (len(cluster), -cluster[0][0]))
+    if first[0][0] <= teaser_cutoff_seconds and len(first) <= 2 and len(best) > len(first):
+        return best[0]
+    if len(best) >= len(first) + 2:
+        return best[0]
+    return first[0]
+
+
 def has_keyword(text: str, keywords: list[str]) -> bool:
     start, _matched_text = first_keyword_hit([(0, 0, text or "")], keywords)
     return start is not None

@@ -30,6 +30,7 @@ from summary_accuracy import (
     unresolved_proper_names, validate_review,
 )
 from text_utils import (
+    best_keyword_hit,
     build_model_input,
     clamp_text,
     first_keyword_hit,
@@ -123,7 +124,7 @@ class WorkerSettings:
             web_base_url=os.environ["WEB_BASE_URL"].rstrip("/"),
             internal_api_token=os.environ["INTERNAL_API_TOKEN"],
             gemini_key=os.getenv("GOOGLE_API_KEY") or os.environ["GEMINI_API_KEY"],
-            gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite"),
             youtube_api_key=os.getenv("YOUTUBE_API_KEY") or os.getenv("YOUTUBE_DATA_API_KEY"),
             feeds_paths=[
                 os.getenv("FEEDS_PATH", "/app/config/feeds.youtube.yaml"),
@@ -489,9 +490,11 @@ class Database:
             """
             select proxy_url, source
             from proxy_health
-            where status='good'
-              and (cooldown_until is null or cooldown_until <= now())
-            order by random()
+            where (
+              (status='good' and (cooldown_until is null or cooldown_until <= now()))
+              or (status='purgatory' and success_count > 0 and cooldown_until is not null and cooldown_until <= now())
+            )
+            order by case when status='good' then 0 else 1 end, random()
             limit %s
             """,
             [max(1, int(limit or 100))],
@@ -1265,6 +1268,10 @@ def metadata_has_keyword(config: dict, mode: str, entry, video_status: dict | No
     return start_seconds is not None
 
 
+def _pending_thread_root_key(video_id: str) -> str:
+    return f"pending_thread_root:{video_id}"
+
+
 def create_thread(
     settings: WorkerSettings,
     first_text: str,
@@ -1272,6 +1279,8 @@ def create_thread(
     first_embed_url: str | None = None,
     first_embed_title: str | None = None,
     first_embed_description: str | None = None,
+    db: Database | None = None,
+    video_id: str | None = None,
 ) -> bool:
     if settings.dry_run:
         log("DRY_RUN post 1:", first_text)
@@ -1291,17 +1300,52 @@ def create_thread(
             "description": first_embed_description or "",
         }
 
-    response = requests.post(
-        f"{settings.web_base_url}/post-thread",
-        headers={"Content-Type": "application/json", "X-Internal-Token": settings.internal_api_token},
-        data=json.dumps(payload),
-        timeout=60,
-    )
-    if response.status_code != 200:
-        log("post-thread failed", response.status_code, response.text)
+    existing_root = None
+    if db and video_id:
+        raw_root = db.get_state(_pending_thread_root_key(video_id))
+        if raw_root:
+            try:
+                existing_root = json.loads(raw_root)
+            except Exception:
+                existing_root = None
+    if existing_root and existing_root.get("uri") and existing_root.get("cid"):
+        payload["existingRoot"] = existing_root
+
+    for attempt in range(2):
+        try:
+            response = requests.post(
+                f"{settings.web_base_url}/post-thread",
+                headers={"Content-Type": "application/json", "X-Internal-Token": settings.internal_api_token},
+                data=json.dumps(payload),
+                timeout=60,
+            )
+        except requests.RequestException as exc:
+            log("post-thread request error", exc.__class__.__name__, str(exc)[:200])
+            return False
+
+        if response.status_code == 200:
+            if db and video_id and existing_root:
+                db.delete_state(_pending_thread_root_key(video_id))
+            log("posted thread ok")
+            return True
+
+        try:
+            err_body = response.json()
+        except Exception:
+            err_body = {}
+        if response.status_code == 502 and err_body.get("rootUri") and err_body.get("rootCid"):
+            existing_root = {"uri": err_body["rootUri"], "cid": err_body["rootCid"]}
+            payload["existingRoot"] = existing_root
+            if db and video_id:
+                db.set_state(_pending_thread_root_key(video_id), json.dumps(existing_root))
+            log("post-thread reply failed after root posted; retrying reply only", video_id or "")
+            if attempt == 0:
+                time.sleep(2)
+                continue
+
+        log("post-thread failed", response.status_code, response.text[:300])
         return False
-    log("posted thread ok")
-    return True
+    return False
 
 
 def repost_bluesky_post(settings: WorkerSettings, candidate: dict) -> bool:
@@ -1321,14 +1365,18 @@ def repost_bluesky_post(settings: WorkerSettings, candidate: dict) -> bool:
         "cid": candidate["cid"],
         "authorDid": candidate.get("author_did") or "",
     }
-    response = requests.post(
-        f"{settings.web_base_url}/repost",
-        headers={"Content-Type": "application/json", "X-Internal-Token": settings.internal_api_token},
-        data=json.dumps(payload),
-        timeout=60,
-    )
+    try:
+        response = requests.post(
+            f"{settings.web_base_url}/repost",
+            headers={"Content-Type": "application/json", "X-Internal-Token": settings.internal_api_token},
+            data=json.dumps(payload),
+            timeout=60,
+        )
+    except requests.RequestException as exc:
+        log("repost request error", exc.__class__.__name__, candidate.get("uri"))
+        return False
     if response.status_code != 200:
-        log("repost failed", response.status_code, response.text)
+        log("repost failed", response.status_code, response.text[:300])
         return False
     log("reposted bluesky post ok", candidate.get("author_handle") or "unknown", candidate["uri"])
     return True
@@ -1519,6 +1567,35 @@ def clean_summary_text(text: str, limit: int) -> str:
     return cut.rstrip(" ,;:-")
 
 
+PODCAST_BETTING_JUNK_WORDS = (
+    "betting",
+    "gambling",
+    "parlay",
+    "sportsbook",
+    "draftkings",
+    "fanduel",
+    "prizepicks",
+    "underdog fantasy",
+    "fantasy basketball",
+    "dfs",
+    "wagering",
+    "point spread",
+    "moneyline",
+    "over/under",
+    "betting market",
+    "betting markets",
+    "betting odds",
+)
+
+
+def is_betting_or_fantasy_podcast_output(output: dict) -> bool:
+    combined = " ".join(
+        str(output.get(field) or "").lower()
+        for field in ("topic", "summary")
+    )
+    return any(term in combined for term in PODCAST_BETTING_JUNK_WORDS)
+
+
 def build_summary_prompt(exclude_note: str, summary_limit: int = 250) -> str:
     target_limit = max(80, min(220, summary_limit - 30))
     return (
@@ -1528,6 +1605,8 @@ def build_summary_prompt(exclude_note: str, summary_limit: int = 250) -> str:
         "If the feed type is blazers, this is a dedicated Portland Trail Blazers show; summarize the episode "
         "unless the title and transcript are clearly unrelated to the team. "
         "Exclude any generic 'trailblazer' usages not about the NBA team. "
+        "Exclude segments that are primarily about sports betting, gambling, betting odds/markets, parlays, "
+        "or fantasy basketball/DFS advice (return is_blazers: false for those). "
         "Use the title as context, but do not say an episode is about the Blazers unless the title or transcript "
         "supports that conclusion. "
         "Use the supplied identity references to spell names, never as evidence of the episode topic. "
@@ -1618,6 +1697,7 @@ def fact_checked_summary_text(
     mode: str,
     model_input: str,
     draft_summary: str,
+    show_name: str = "",
 ) -> str:
     limit = min(250, settings.summary_post_char_limit)
     if not draft_summary:
@@ -1644,9 +1724,9 @@ def fact_checked_summary_text(
             ),
             build_summary_fact_check_input(model_input, draft_summary)
             + "\n\nIdentity references (not source evidence):\n"
-            + reference_context(model_input, mode)
+            + reference_context(model_input, mode, show_name)
             + "\n\nUnverified names detected in the draft: "
-            + json.dumps(unresolved_proper_names(draft_summary, model_input, mode))
+            + json.dumps(unresolved_proper_names(draft_summary, model_input, mode, show_name))
             + ". Omit these names from the final summary; refer generically to hosts or guests as appropriate. "
             "Do not introduce any other unverified names from the source.",
             source=model_input,
@@ -1662,7 +1742,7 @@ def fact_checked_summary_text(
         log("Gemini summary fact-check unavailable; using safe fallback", video_id, exc.error_type)
         return safe_fallback_summary(mode, limit)
 
-    checked, reason = validate_review(review, model_input, mode, limit=limit)
+    checked, reason = validate_review(review, model_input, mode, show_name, limit=limit)
     if reason:
         log("Gemini summary validation fallback", video_id, reason)
         if reason == "context_not_confirmed":
@@ -1734,6 +1814,8 @@ def handle_video(
     if settings.force_transcript_retry:
         dlog(settings, "force transcript retry", video_id)
 
+    result = None
+    metadata_fallback = False
     try:
         result = fetch_transcript(video_id, transcript_settings, log=log, proxy_memory=db)
         if not settings.dry_run:
@@ -1744,6 +1826,7 @@ def handle_video(
             return VIDEO_SKIP_CANDIDATE
         if exc.transient:
             log("transient transcript failure", video_id, exc.error_type)
+            attempts = 0
             if not settings.dry_run or settings.dry_run_record_transcript_retries:
                 attempts, retry_at = db.record_transcript_failure(
                     video_id,
@@ -1752,22 +1835,36 @@ def handle_video(
                     settings.transcript_max_attempts,
                 )
                 log("transcript retry scheduled", video_id, "attempts", attempts, "next", retry_at)
-            return VIDEO_RETRY_LATER
-        log("permanent transcript failure", video_id, exc.error_type)
-        maybe_mark_seen(settings, db, feed_url, guid, video_id, published_at)
-        return VIDEO_OK
+            if mode == "blazers" and attempts >= settings.transcript_max_attempts:
+                log("blazers metadata fallback after max transcript retries", video_id, exc.error_type)
+                metadata_fallback = True
+            else:
+                return VIDEO_RETRY_LATER
+        else:
+            log("permanent transcript failure", video_id, exc.error_type)
+            if mode == "blazers":
+                log("blazers metadata fallback after permanent transcript failure", video_id, exc.error_type)
+                metadata_fallback = True
+            else:
+                maybe_mark_seen(settings, db, feed_url, guid, video_id, published_at)
+                return VIDEO_OK
 
-    start_seconds, _matched_text = first_keyword_hit(result.segments, keywords)
-    if mode == "blazers":
+    if metadata_fallback:
+        start_seconds = None
+        snippet = entry_metadata_text(entry, video_status).strip()[:4000]
+        jump_seconds = 0
+    elif mode == "blazers":
+        start_seconds, _matched_text = first_keyword_hit(result.segments, keywords)
         if start_seconds is None:
             dlog(settings, "no direct keyword hit", video_id, mode)
         snippet = result.full_text[:12000]
         jump_seconds = 0
-    elif start_seconds is None:
-        dlog(settings, "no direct keyword hit", video_id, mode)
-        maybe_mark_seen(settings, db, feed_url, guid, video_id, published_at)
-        return VIDEO_OK
     else:
+        start_seconds, _matched_text = best_keyword_hit(result.segments, keywords)
+        if start_seconds is None:
+            dlog(settings, "no direct keyword hit", video_id, mode)
+            maybe_mark_seen(settings, db, feed_url, guid, video_id, published_at)
+            return VIDEO_OK
         snippet = transcript_window(result.segments, start_seconds, window_seconds=180, char_limit=8000)
         jump_seconds = start_seconds
 
@@ -1787,7 +1884,7 @@ def handle_video(
     try:
         output = summarizer.summarize_json(
             build_summary_prompt(config.get("exclude_note", ""), min(250, settings.summary_post_char_limit)),
-            model_input + "\n\nIdentity references (not source evidence):\n" + reference_context(model_input, mode),
+            model_input + "\n\nIdentity references (not source evidence):\n" + reference_context(model_input, mode, show_name),
         )
         db.record_summary_success(video_id)
     except LLMQuotaError as exc:
@@ -1817,6 +1914,10 @@ def handle_video(
         dlog(settings, "gemini says not blazers", video_id)
         maybe_mark_seen(settings, db, feed_url, guid, video_id, published_at)
         return VIDEO_OK
+    if is_betting_or_fantasy_podcast_output(output):
+        dlog(settings, "skip podcast betting/fantasy segment", video_id, output.get("topic") or "")
+        maybe_mark_seen(settings, db, feed_url, guid, video_id, published_at)
+        return VIDEO_OK
 
     link = youtube_link(video_id, jump_seconds)
     title_part = title or "New podcast episode"
@@ -1837,6 +1938,7 @@ def handle_video(
         mode,
         model_input,
         draft_summary,
+        show_name=show_name,
     )
 
     posted = create_thread(
@@ -1846,6 +1948,8 @@ def handle_video(
         first_embed_url=link,
         first_embed_title=heading,
         first_embed_description=show_name or "YouTube video",
+        db=db,
+        video_id=video_id,
     )
     if not posted:
         return VIDEO_POST_FAILED
@@ -1894,7 +1998,9 @@ def process_channel(
 
     api_entries = []
     api_limit = max(settings.max_feed_candidate_fallbacks, mode_limit)
-    if settings.youtube_recent_api_enabled:
+    rss_rows = build_rows(rss_entries)
+    rss_may_be_truncated = not rss_rows or (len(rss_rows) >= 15 and rss_rows[-1][0] >= lookback_cutoff)
+    if settings.youtube_recent_api_enabled and rss_may_be_truncated:
         api_entries, api_meta = fetch_youtube_api_entries(settings, channel_id, api_limit)
         if api_entries:
             dlog(
@@ -1946,7 +2052,16 @@ def process_channel(
         return 0
 
     baseline = db.get_feed_baseline(feed_url)
-    candidates = [row for row in rows if row[0] >= lookback_cutoff][:mode_limit]
+    recent_rows = [row for row in rows if row[0] >= lookback_cutoff]
+    unseen_rows = []
+    for row in recent_rows:
+        _pub, entry, video_id = row
+        guid = entry.get("id") or entry.get("link") or video_id
+        if db.already_seen(feed_url, guid, video_id):
+            dlog(settings, "skip: already seen", video_id)
+            continue
+        unseen_rows.append(row)
+    candidates = unseen_rows[:mode_limit]
 
     dlog(
         settings,
@@ -2043,10 +2158,10 @@ def poll_once(settings: WorkerSettings, db: Database, summarizer: GeminiSummariz
     remaining = settings.max_videos_per_poll
     feed_groups = []
     enabled_modes = set(FEED_MODES if settings.feed_mode == "all" else [item.strip() for item in settings.feed_mode.split(",")])
-    if "national" in enabled_modes:
-        feed_groups.append(("national_feeds", "national"))
     if "blazers" in enabled_modes:
         feed_groups.append(("blazers_feeds", "blazers"))
+    if "national" in enabled_modes:
+        feed_groups.append(("national_feeds", "national"))
     if "high_volume" in enabled_modes:
         feed_groups.append(("high_volume_feeds", "high_volume"))
     if not feed_groups:

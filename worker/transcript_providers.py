@@ -57,7 +57,6 @@ PROXY_BLOCKED_ERROR_TYPES = {
 DEFAULT_PROXY_LIST_URLS = [
     "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/all.txt",
     "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt",
-    "https://raw.githubusercontent.com/yuceltoluyag/GoodProxy/main/GoodProxy.txt",
     "https://raw.githubusercontent.com/mmpx12/proxy-list/master/proxies.txt",
 ]
 PROXY_LIST_CACHE: dict[str, object] = {"loaded_at": 0.0, "urls": (), "proxies": []}
@@ -325,6 +324,7 @@ def fetch_with_ytdlp(video_id: str, settings: TranscriptSettings, proxy_url: str
     ydl_opts = {
         "quiet": True,
         "skip_download": True,
+        "ignore_no_formats_error": True,
         "sleep_requests": settings.ytdlp_sleep_requests,
         "socket_timeout": settings.ytdlp_socket_timeout_seconds,
         "retries": settings.ytdlp_retries,
@@ -538,10 +538,8 @@ def _next_usable_proxy(
         skipped += 1
 
     if skipped and log:
-        log("all sampled transcript proxies unhealthy", source, skipped, "using least-recent candidate")
-    if fallback_proxy:
-        return fallback_proxy
-    raise TranscriptError("proxy source did not return a proxy", "NoProxy", transient=True)
+        log("all sampled transcript proxies unhealthy", source, skipped, "skipping unhealthy pool")
+    raise TranscriptError(f"all sampled {source} transcript proxies are unhealthy", "NoHealthyProxy", transient=True)
 
 
 def _reputation_proxy_factory(proxy_memory, settings: TranscriptSettings, log: Callable[..., None] | None = None):
@@ -924,7 +922,10 @@ def fetch_transcript(
                     log("transcript ok", video_id, result.provider)
                     return result
                 except TranscriptError as exc:
-                    if exc.error_type == "LiveUpcoming":
+                    if exc.error_type == "NoHealthyProxy":
+                        errors.append(exc)
+                        break
+                    if exc.error_type in ("LiveUpcoming", "NoTranscriptFound", "TranscriptsDisabled", "NoCaptionTrack"):
                         raise exc
                     _record_proxy_failure(proxy_url, exc.error_type, settings, source, proxy_memory, log=log)
                     errors.append(exc)
@@ -951,7 +952,10 @@ def fetch_transcript(
                         log("transcript ok", video_id, result.provider)
                         return result
                     except TranscriptError as exc:
-                        if exc.error_type == "LiveUpcoming":
+                        if exc.error_type == "NoHealthyProxy":
+                            errors.append(exc)
+                            break
+                        if exc.error_type in ("LiveUpcoming", "NoTranscriptFound", "TranscriptsDisabled", "NoCaptionTrack"):
                             raise exc
                         _record_proxy_failure(proxy_url, exc.error_type, settings, source, proxy_memory, log=log)
                         errors.append(exc)
@@ -962,6 +966,9 @@ def fetch_transcript(
                         log("transcript proxy failed", video_id, exc.__class__.__name__)
 
     if errors:
+        for error in reversed(errors):
+            if not error.transient and error.error_type in ("LiveUpcoming", "NoTranscriptFound", "TranscriptsDisabled", "NoCaptionTrack"):
+                raise TranscriptError(str(error), error.error_type, transient=False) from error
         all_permanent = all(not error.transient for error in errors)
         last = errors[-1]
         raise TranscriptError(str(last), last.error_type, transient=not all_permanent) from last
@@ -973,7 +980,7 @@ def settings_from_env() -> TranscriptSettings:
     clients = [item.strip() for item in os.getenv("YTDLP_EXTRACTOR_CLIENTS", "android,web").split(",") if item.strip()]
     proxy_sources = [
         item.strip().lower()
-        for item in os.getenv("TRANSCRIPT_PROXY_SOURCES", "proxylist,1proxy,swiftshadow").split(",")
+        for item in os.getenv("TRANSCRIPT_PROXY_SOURCES", "proxylist,swiftshadow").split(",")
         if item.strip()
     ]
     swiftshadow_protocols = [

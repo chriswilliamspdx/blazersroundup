@@ -11,7 +11,6 @@ keywords_positive:
   - Jayson Kent
   - Damian Lillard
   - Scoot Henderson
-  - Blake Wesley
   - Chris Youngblood
   - Jrue Holiday
   - Deni Avdija
@@ -21,16 +20,18 @@ keywords_positive:
   - Branden Carlson
   - Yang Hansen
   - Shaedon Sharpe
-  - Jeremy Sochan
   - Donovan Clingan
   - Vit Krejci
   - Toumani Camara
   - Robert Williams III
   - Sidy Cissoko
-  - James Posey
+  - Jay Triano
+  - Mike Williams
   - Quinton Crawford
-  - Ronnie Burrell
+  - Gilbert Abraham
+  - Leron Black
   - Nate Bjorkgren
+  - Ameer Bahhur
   - Rip City
   - Joe Cronin
   - Andrae Patterson
@@ -49,14 +50,12 @@ keywords_positive:
   - Dewayne Hankins
   - Joe Loomis
   - Galen Davies
-  - Sergi Oliva
   - Moda Center
 
 player_name_keywords:
   - Jayson Kent
   - Damian Lillard
   - Scoot Henderson
-  - Blake Wesley
   - Chris Youngblood
   - Jrue Holiday
   - Deni Avdija
@@ -66,7 +65,6 @@ player_name_keywords:
   - Branden Carlson
   - Yang Hansen
   - Shaedon Sharpe
-  - Jeremy Sochan
   - Donovan Clingan
   - Vit Krejci
   - Toumani Camara
@@ -77,19 +75,21 @@ player_name_keywords:
   - Micah Nory
   - Micha Nori
   - Mika Nory
-  - James Posey
-  - James Posy
+  - Jay Triano
+  - Jay Treeano
+  - J Triano
+  - Mike Williams
   - Quinton Crawford
   - Quenton Crawford
-  - Ronnie Burrell
-  - Ronny Burrell
+  - Gilbert Abraham
+  - Leron Black
+  - LaRon Black
   - Nate Bjorkgren
+  - Ameer Bahhur
   - Joe Cronin
   - Joe Cronan
   - Andrae Patterson
   - Andre Patterson
-  - Sergi Oliva
-  - Sergey Oliva
   - Dewayne Hankins
   - Joe Loomis
   - Galen Davies
@@ -154,6 +154,21 @@ rss_feeds:
   - name: KGW Blazers
     url: https://www.kgw.com/feeds/syndication/rss/sports/nba/blazers
     trust: trusted
+  - name: OregonLive Blazers
+    url: https://www.oregonlive.com/arc/outboundfeeds/rss/category/blazers/?outputType=xml
+    trust: trusted
+  - name: KOIN Sports
+    url: https://www.koin.com/sports/feed/
+    trust: trusted
+  - name: FOX 12 Oregon Sports
+    url: https://www.kptv.com/arc/outboundfeeds/rss/category/sports/?outputType=xml
+    trust: trusted
+  - name: Yahoo Sports NBA
+    url: https://sports.yahoo.com/nba/rss/
+    trust: trusted
+  - name: Defector NBA
+    url: https://defector.com/category/nba/feed
+    trust: trusted
   - name: The Ringer
     url: https://wp.theringer.com/feed/
     trust: cautious
@@ -171,17 +186,8 @@ rss_feeds:
     trust: trusted
 
 site_searches:
-  - name: OregonLive Blazers
-    url: https://www.oregonlive.com/blazers/
-    trust: trusted
-  - name: KOIN Sports
-    url: https://www.koin.com/sports/
-    trust: trusted
   - name: KATU Trail Blazers
     url: https://katu.com/sports/trail-blazers
-    trust: trusted
-  - name: FOX 12 Oregon Sports
-    url: https://www.kptv.com/sports/
     trust: trusted
   - name: 105.1 The Fan Trail Blazers
     url: https://www.audacy.com/1051thefan/sports/portland-trailblazers
@@ -204,9 +210,6 @@ site_searches:
   - name: Sports Illustrated Trail Blazers
     url: https://www.si.com/nba/trailblazers
     trust: trusted
-  - name: Yahoo Sports Blazers
-    url: https://sports.yahoo.com/nba/teams/portland/
-    trust: trusted
   - name: HoopsHype Blazers Rumors
     url: https://www.hoopshype.com/rumors/?topic=ebbd75c8-2661-4cdf-9293-f30f46f12e95
     trust: cautious
@@ -222,9 +225,6 @@ site_searches:
   - name: SportSpyder Blazers
     url: https://sportspyder.com/nba/portland-trail-blazers/news
     trust: aggregator
-  - name: Defector NBA
-    url: https://defector.com/category/nba
-    trust: trusted
   - name: NBA.com Blazers News
     url: https://www.nba.com/blazers/news
     trust: trusted
@@ -241,21 +241,20 @@ keyword_searches:
   - query: "blazers"
   - query: "Portland"
   - query: "deni avdija"
-  - query: "blake Wesley"
   - query: "sidy cissoko"
   - query: "damian Lillard"
-  - query: "caleb love"
+  - query: "ja morant"
   - query: "yang Hansen"
   - query: "donovan clingan"
   - query: "jrue holiday"
   - query: "vit Krejci"
   - query: "robert Williams"
-  - query: "jerami grant"
-  - query: "matisse Thybulle"
+  - query: "micah potter"
+  - query: "branden carlson"
   - query: "toumani camara"
-  - query: "kris murray"
   - query: "scoot Henderson"
   - query: "shaedon sharpe"
+  - query: "micah nori"
   - query: "rip city"
   - query: "joe cronin"
   - query: "rip city remix"

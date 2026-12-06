@@ -179,7 +179,7 @@ class FeedCoverageTests(unittest.TestCase):
                 mode="blazers",
             )
 
-        self.assertEqual(calls, ["newest1", "second2"])
+        self.assertEqual(calls, ["second2"])
         self.assertEqual(processed, 1)
         self.assertEqual(db.baseline.isoformat(), "2026-06-04T11:00:00+00:00")
 

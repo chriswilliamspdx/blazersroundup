@@ -180,12 +180,46 @@ def unresolved_proper_names(text, source, mode="", show_name="", entity_ids=None
             allowed.append(row["name"])
             if entity_ids is None:
                 allowed.extend(row["observed_forms"])
-    allowed += ["Portland Trail Blazers", "Trail Blazers", "Rip City", "Locked On Blazers", "Rose Garden Report", "NBA"]
+    allowed += [
+        "Portland Trail Blazers",
+        "Trail Blazers",
+        "Rip City",
+        "Rip City Remix",
+        "Moda Center",
+        "Locked On Blazers",
+        "Rose Garden Report",
+        "NBA",
+        "NBA Cup",
+        "Emirates NBA Cup",
+        "Western Conference",
+        "Eastern Conference",
+        "Play-In Tournament",
+        "Summer League",
+        "G League",
+        "All-Star",
+    ]
     allowed += organization_names(source)
     remaining = text
     for name in sorted(set(allowed), key=len, reverse=True):
         remaining = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", "", remaining, flags=re.IGNORECASE)
-    return re.findall(r"\b[A-Z][A-Za-z]*(?:['\u2019-][A-Za-z]+)*(?:\s+[A-Z][A-Za-z]*(?:['\u2019-][A-Za-z]+)*)+\b", remaining)
+    candidates = re.findall(r"\b[A-Z][A-Za-z]*(?:['\u2019-][A-Za-z]+)*(?:\s+[A-Z][A-Za-z]*(?:['\u2019-][A-Za-z]+)*)+\b", remaining)
+    # Allow multi-word proper names that appear verbatim in the source excerpt/title
+    # (e.g., opposing NBA players like Anthony Davis or Victor Wembanyama) while still
+    # rejecting names absent from the source or belonging to known reference entities
+    # that were not properly declared in entity_ids.
+    known_entity_forms = {
+        normalized(form)
+        for entity in reference()["entities"]
+        for form in (entity["name"], *entity["aliases"])
+    }
+    unresolved = []
+    for phrase in candidates:
+        norm_phrase = normalized(phrase)
+        if norm_phrase in known_entity_forms:
+            unresolved.append(phrase)
+        elif not contains(source, phrase):
+            unresolved.append(phrase)
+    return unresolved
 
 
 def contains_reference_entity_id(text):

@@ -167,15 +167,21 @@ class SummaryAccuracyTests(unittest.TestCase):
 
     def test_reviewer_gets_specific_unverified_names_without_flagging_teams(self):
         source = "Mike Richmond and guest Connor Bergen discuss the Clippers on the Blazers podcast."
-        draft = "Mike Richman and guest Connor Bergen discuss the Los Angeles Clippers."
-        self.assertEqual(unresolved_proper_names(draft, source, "blazers"), ["Connor Bergen"])
+        draft = "Mike Richman and guest Fake Guest discuss the Los Angeles Clippers."
+        self.assertEqual(unresolved_proper_names(draft, source, "blazers"), ["Fake Guest"])
+        self.assertEqual(
+            unresolved_proper_names(
+                "Mike Richman and guest Connor Bergen discuss the Los Angeles Clippers.", source, "blazers"
+            ),
+            [],
+        )
         summarizer = Mock()
         summarizer.fact_check_summary_json.return_value = review(fact_check_passed=False)
         main.fact_checked_summary_text(
             settings(), Mock(), summarizer, {}, main.PollContext(llm_limit=2),
             "video01", "blazers", source, draft,
         )
-        self.assertIn('Unverified names detected in the draft: ["Connor Bergen"]',
+        self.assertIn('Unverified names detected in the draft: ["Fake Guest"]',
                       summarizer.fact_check_summary_json.call_args.args[1])
 
     def test_leaked_entity_id_uses_fallback_without_an_extra_review_call(self):
@@ -215,11 +221,11 @@ class SummaryAccuracyTests(unittest.TestCase):
         self.assertEqual(validate_review(review(summary=FINAL[:-1] + "..."), SOURCE)[1], "length_or_truncation")
 
     def test_expired_roles_are_not_sent_as_current_facts(self):
-        self.assertTrue(reference_is_fresh(date(2026, 9, 5)))
-        self.assertFalse(reference_is_fresh(date(2026, 10, 5)))
-        self.assertFalse(reference_is_fresh(date(2026, 8, 5)))
-        fresh = reference_context(SOURCE, today=date(2026, 9, 5))
-        expired = reference_context(SOURCE, today=date(2026, 10, 5))
+        self.assertTrue(reference_is_fresh(date(2026, 12, 6)))
+        self.assertFalse(reference_is_fresh(date(2027, 1, 5)))
+        self.assertFalse(reference_is_fresh(date(2026, 11, 5)))
+        fresh = reference_context(SOURCE, today=date(2026, 12, 6))
+        expired = reference_context(SOURCE, today=date(2027, 1, 5))
         self.assertIn("Portland Trail Blazers player", fresh)
         self.assertNotIn("Portland Trail Blazers player", expired)
         self.assertIn("Roles have expired", expired)

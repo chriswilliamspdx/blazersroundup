@@ -7,17 +7,23 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 CURRENT_PEOPLE = {
-    "Jayson Kent", "Damian Lillard", "Scoot Henderson", "Blake Wesley", "Chris Youngblood", "Jrue Holiday",
+    "Jayson Kent", "Damian Lillard", "Scoot Henderson", "Chris Youngblood", "Jrue Holiday",
     "Deni Avdija", "John Tonje", "Micah Potter", "Ja Morant", "Branden Carlson", "Yang Hansen",
-    "Shaedon Sharpe", "Jeremy Sochan", "Donovan Clingan", "Vit Krejci", "Toumani Camara",
-    "Robert Williams III", "Sidy Cissoko", "Micah Nori", "James Posey", "Quinton Crawford",
-    "Ronnie Burrell", "Nate Bjorkgren", "Joe Cronin", "Andrae Patterson", "Sergi Oliva",
-    "Dewayne Hankins", "Joe Loomis", "Galen Davies", "Tom Dundon", "Marc Zahr", "Stan Middleman",
-    "Andrew Cherng", "Sheel Tyle", "Richard Chaifetz", "Marc Grandisson", "Jennifer Gates",
-    "Nayel Nassar", "Taavet Hinrikus", "Dan Zilberman",
+    "Shaedon Sharpe", "Donovan Clingan", "Vit Krejci", "Toumani Camara",
+    "Robert Williams III", "Sidy Cissoko", "Micah Nori", "Jay Triano", "Mike Williams",
+    "Quinton Crawford", "Gilbert Abraham", "Leron Black", "Nate Bjorkgren", "Ameer Bahhur",
+    "Joe Cronin", "Andrae Patterson", "Dewayne Hankins", "Joe Loomis", "Galen Davies",
+    "Tom Dundon", "Marc Zahr", "Stan Middleman", "Andrew Cherng", "Sheel Tyle",
+    "Richard Chaifetz", "Marc Grandisson", "Jennifer Gates", "Nayel Nassar",
+    "Taavet Hinrikus", "Dan Zilberman",
 }
 BRANDS = {"Portland Trail Blazers", "Trail Blazers", "Blazers", "Rip City", "Rip City Remix", "Moda Center"}
-ROSTER = {"Jayson Kent", "Damian Lillard", "Scoot Henderson", "Blake Wesley", "Chris Youngblood", "Jrue Holiday", "Deni Avdija", "John Tonje", "Micah Potter", "Ja Morant", "Branden Carlson", "Yang Hansen", "Shaedon Sharpe", "Jeremy Sochan", "Donovan Clingan", "Vit Krejci", "Toumani Camara", "Robert Williams III", "Sidy Cissoko"}
+ROSTER = {
+    "Jayson Kent", "Damian Lillard", "Scoot Henderson", "Chris Youngblood", "Jrue Holiday",
+    "Deni Avdija", "John Tonje", "Micah Potter", "Ja Morant", "Branden Carlson", "Yang Hansen",
+    "Shaedon Sharpe", "Donovan Clingan", "Vit Krejci", "Toumani Camara",
+    "Robert Williams III", "Sidy Cissoko",
+}
 
 
 def config(path):
@@ -36,7 +42,11 @@ class PeopleKeywordTests(unittest.TestCase):
     def test_search_has_no_aliases_or_removed_people(self):
         entities = json.loads((ROOT / "worker/summary_entities.json").read_text(encoding="utf-8"))["entities"]
         aliases = {alias.lower() for item in entities for alias in item["aliases"]}
-        removed = {"caleb love", "jerami grant", "kris murray", "matisse thybulle", "rayan rupert", "duop reath", "mike schmitz", "jody allen"}
+        removed = {
+            "caleb love", "jerami grant", "kris murray", "matisse thybulle", "rayan rupert",
+            "duop reath", "mike schmitz", "jody allen", "jeremy sochan", "blake wesley",
+            "james posey", "ronnie burrell", "sergi oliva",
+        }
         search = {item.lower() for item in config("config/feeds.yaml")["keywords_search"]}
         aliases -= {item.lower() for item in CURRENT_PEOPLE}
         aliases -= {"robert williams", "rob williams", "robert william", "time lord"}
@@ -46,7 +56,11 @@ class PeopleKeywordTests(unittest.TestCase):
     def test_current_aliases_positive_removed_terms_absent_and_lists_unique(self):
         entities = json.loads((ROOT / "worker/summary_entities.json").read_text(encoding="utf-8"))["entities"]
         aliases = {alias.lower() for item in entities if item["name"] in CURRENT_PEOPLE for alias in item["aliases"]}
-        removed = {"caleb love", "jerami grant", "kris murray", "matisse thybulle", "rayan rupert", "duop reath", "mike schmitz", "jody allen"}
+        removed = {
+            "caleb love", "jerami grant", "kris murray", "matisse thybulle", "rayan rupert",
+            "duop reath", "mike schmitz", "jody allen", "jeremy sochan", "blake wesley",
+            "james posey", "ronnie burrell", "sergi oliva",
+        }
         for path in ("config/feeds.yaml", "config/feeds.youtube.yaml"):
             values = config(path)["keywords_positive"]
             lowered = {item.lower() for item in values}
@@ -67,7 +81,13 @@ class PeopleKeywordTests(unittest.TestCase):
             self.assertEqual(len(values), len(set(values)), path)
 
     def test_feed_context_gate_has_all_nonplayer_current_people(self):
-        expected = {"Micah Nori", "James Posey", "Quinton Crawford", "Ronnie Burrell", "Nate Bjorkgren", "Joe Cronin", "Andrae Patterson", "Sergi Oliva", "Dewayne Hankins", "Joe Loomis", "Galen Davies", "Tom Dundon", "Marc Zahr", "Stan Middleman", "Andrew Cherng", "Sheel Tyle", "Richard Chaifetz", "Marc Grandisson", "Jennifer Gates", "Nayel Nassar", "Taavet Hinrikus", "Dan Zilberman"}
+        expected = {
+            "Micah Nori", "Jay Triano", "Mike Williams", "Quinton Crawford", "Gilbert Abraham",
+            "Leron Black", "Nate Bjorkgren", "Ameer Bahhur", "Joe Cronin", "Andrae Patterson",
+            "Dewayne Hankins", "Joe Loomis", "Galen Davies", "Tom Dundon", "Marc Zahr",
+            "Stan Middleman", "Andrew Cherng", "Sheel Tyle", "Richard Chaifetz",
+            "Marc Grandisson", "Jennifer Gates", "Nayel Nassar", "Taavet Hinrikus", "Dan Zilberman",
+        }
         for path in ("config/feeds.yaml", "config/feeds.youtube.yaml"):
             self.assertTrue(expected <= set(config(path)["keywords_context_required"]), path)
 

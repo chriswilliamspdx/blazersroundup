@@ -356,6 +356,43 @@ def strong_broad_match(text: str, matched_keyword: str | None) -> bool:
     return has_team_context(text)
 
 
+def _decode_google_news_batchexecute(canonical: str, body: str, settings: NewsSettings) -> str | None:
+    import requests
+
+    ts_match = re.search(r'data-n-a-ts="(\d+)"', body)
+    sg_match = re.search(r'data-n-a-sg="([^"]+)"', body)
+    if not ts_match or not sg_match:
+        return None
+    article_id = urlparse(canonical).path.rstrip("/").split("/")[-1]
+    if not article_id:
+        return None
+    inner = (
+        f'["garturlreq",[["X","X",["X","X"],null,null,1,1,"US:en",null,1,null,null,null,null,null,0,1],'
+        f'"X","X",1,[1,1,1],1,1,null,0,0,null,0],"{article_id}",{ts_match.group(1)},"{sg_match.group(1)}"]'
+    )
+    outer = json.dumps([[["Fbv4je", inner, None, "generic"]]])
+    response = requests.post(
+        "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+        data={"f.req": outer},
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+            "User-Agent": NEWS_USER_AGENT,
+        },
+        timeout=settings.request_timeout_seconds,
+    )
+    if response.status_code != 200:
+        return None
+    text = (response.text or "").replace('\\"', '"')
+    match = re.search(r'\["garturlres","(https?://[^"]+)"', text)
+    if not match:
+        return None
+    candidate = canonicalize_url(match.group(1))
+    domain = normalized_domain(candidate)
+    if candidate and domain and not is_google_related_domain(domain) and not is_non_article_url(candidate):
+        return candidate
+    return None
+
+
 def resolve_original_url(url: str, settings: NewsSettings, resolve_budget: dict) -> tuple[str, bool]:
     canonical = canonicalize_url(url)
     if not canonical or not is_google_news_url(canonical):
@@ -383,6 +420,9 @@ def resolve_original_url(url: str, settings: NewsSettings, resolve_budget: dict)
         ):
             return final_url, False
         body = html.unescape(response.text or "")[:200000]
+        decoded = _decode_google_news_batchexecute(canonical, body, settings)
+        if decoded:
+            return decoded, False
         for match in re.findall(r"https?://[^\"'<>\\\s]+", body):
             candidate = canonicalize_url(match)
             domain = normalized_domain(candidate)
@@ -406,7 +446,15 @@ def fetch_feed(feed_url: str, settings: NewsSettings):
     return feedparser.parse(response.content)
 
 
-def build_candidate(entry, spec: dict, config: dict, settings: NewsSettings, cutoff: datetime, resolve_budget: dict):
+def build_candidate(
+    entry,
+    spec: dict,
+    config: dict,
+    settings: NewsSettings,
+    cutoff: datetime,
+    resolve_budget: dict,
+    skip_google_urls: set[str] | None = None,
+):
     published_at = parse_entry_datetime(entry)
     if not published_at:
         return None, "missing_published"
@@ -416,15 +464,8 @@ def build_candidate(entry, spec: dict, config: dict, settings: NewsSettings, cut
         return None, "future"
 
     original_url = canonicalize_url(entry.get("link") or "")
-    canonical_url, unresolved_google_url = resolve_original_url(original_url, settings, resolve_budget)
-    if not canonical_url:
+    if not original_url:
         return None, "missing_url"
-    if is_non_article_url(canonical_url):
-        return None, "non_article_url"
-
-    domain = normalized_domain(canonical_url)
-    if domain in blocked_domains(config):
-        return None, "blocked_source"
 
     title = entry_title(entry)
     summary = entry_summary(entry)
@@ -454,6 +495,20 @@ def build_candidate(entry, spec: dict, config: dict, settings: NewsSettings, cut
         and not source_has_blazers_context(spec, source_name)
     ):
         return None, "weak_player_match"
+
+    if skip_google_urls and original_url in skip_google_urls:
+        canonical_url, unresolved_google_url = original_url, True
+    else:
+        canonical_url, unresolved_google_url = resolve_original_url(original_url, settings, resolve_budget)
+
+    if not canonical_url:
+        return None, "missing_url"
+    if is_non_article_url(canonical_url):
+        return None, "non_article_url"
+
+    domain = normalized_domain(canonical_url)
+    if domain in blocked_domains(config):
+        return None, "blocked_source"
 
     return {
         "canonical_url": canonical_url,
@@ -612,6 +667,19 @@ def post_news_link(settings: NewsSettings, candidate: dict, log) -> bool:
     return True
 
 
+def recent_unresolved_google_urls(db) -> set[str]:
+    try:
+        rows = db.exec(
+            "select original_url from news_seen_links "
+            "where posted_at is null and status='candidate' "
+            "and original_url like 'https://news.google.com/%%' "
+            "and last_seen_at >= now() - interval '24 hours'"
+        )
+        return {row["original_url"] for row in rows if row.get("original_url")}
+    except Exception:
+        return set()
+
+
 def scan_news_links(settings: NewsSettings, db, config: dict, log=print, debug: bool = False):
     global LAST_DRY_RUN_NEWS_SCAN_AT
     if not news_due(settings, db):
@@ -622,6 +690,7 @@ def scan_news_links(settings: NewsSettings, db, config: dict, log=print, debug: 
     specs = list(feed_specs(config))
     skipped = Counter()
     seen_this_scan = set()
+    skip_google_urls = recent_unresolved_google_urls(db)
     accepted = 0
     posted = 0
     searched_feeds = 0
@@ -644,10 +713,14 @@ def scan_news_links(settings: NewsSettings, db, config: dict, log=print, debug: 
         if debug:
             log("news feed", spec["name"], spec["source_type"], "entries", len(entries))
         for entry in entries:
-            candidate, reason = build_candidate(entry, spec, config, settings, cutoff, resolve_budget)
+            candidate, reason = build_candidate(
+                entry, spec, config, settings, cutoff, resolve_budget, skip_google_urls=skip_google_urls
+            )
             if not candidate:
                 skipped[reason] += 1
                 continue
+            if candidate.get("unresolved_google_url") and candidate.get("original_url"):
+                skip_google_urls.add(candidate["original_url"])
             canonical_url = candidate["canonical_url"]
             if canonical_url in seen_this_scan:
                 skipped["duplicate_in_scan"] += 1

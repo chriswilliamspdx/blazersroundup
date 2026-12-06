@@ -43,10 +43,11 @@ CREATE TABLE IF NOT EXISTS oauth_sessions (
 
 const stateStore = {
   async set(key, internalState) {
+    await pg.query(`DELETE FROM oauth_state WHERE created_at < now() - interval '1 hour'`).catch(() => {});
     await pg.query(
       `INSERT INTO oauth_state(key, value)
        VALUES ($1, $2)
-       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, created_at = now()`,
       [key, internalState],
     );
   },
@@ -175,43 +176,92 @@ async function uploadThumbnailBlob(agent, thumbnailUrl) {
   return data.blob;
 }
 
+function normalizeHandle(value) {
+  return String(value || '').trim().toLowerCase().replace(/^@/, '');
+}
+
+function hasValidInternalToken(req, allowQuery = false) {
+  const token = req.get('X-Internal-Token') || (allowQuery ? String(req.query?.token || '') : '');
+  return Boolean(token && token === INTERNAL_API_TOKEN);
+}
+
+async function extractArticleImageUrl(pageUrl) {
+  try {
+    const response = await fetchWithTimeout(
+      pageUrl,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; BlazersRoundupBot/1.0; +https://github.com/chriswilliamspdx/blazersroundup)',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+        redirect: 'follow',
+      },
+      5000,
+    );
+    if (!response.ok) return null;
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('text/html') && !contentType.includes('xhtml')) return null;
+    const html = (await response.text()).slice(0, 250_000);
+    const patterns = [
+      /<meta[^>]+(?:property|name)=["'](?:og:image|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|og:image:secure_url|twitter:image|twitter:image:src)["']/i,
+    ];
+    for (const pattern of patterns) {
+      const match = html.match(pattern);
+      if (match?.[1]) {
+        const resolved = new URL(match[1].replace(/&amp;/g, '&').trim(), response.url || pageUrl).toString();
+        if (resolved.startsWith('https://') || resolved.startsWith('http://')) {
+          return resolved;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[post-link] og:image extract failed:', err.message);
+  }
+  return null;
+}
+
 async function buildExternalEmbed(agent, embedRequest) {
   const uri = cleanCardText(embedRequest?.uri);
   if (!uri || !uri.startsWith('https://')) return null;
 
+  const videoId = parseYouTubeVideoId(uri);
   const card = {
     uri,
-    title: cleanCardText(embedRequest?.title, 'YouTube video'),
-    description: cleanCardText(embedRequest?.description, 'YouTube'),
+    title: cleanCardText(embedRequest?.title, videoId ? 'YouTube video' : uri),
+    description: cleanCardText(embedRequest?.description, videoId ? 'YouTube' : ''),
   };
 
   let thumbnailUrl = null;
-  try {
-    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(uri)}&format=json`;
-    const response = await fetchWithTimeout(oembedUrl, {}, 10000);
-    if (response.ok) {
-      const data = await response.json();
-      card.title = cleanCardText(data.title, card.title);
-      card.description = cleanCardText(
-        data.author_name ? `YouTube video by ${data.author_name}` : card.description,
-        card.description,
-      );
-      thumbnailUrl = data.thumbnail_url || null;
+  if (videoId) {
+    try {
+      const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(uri)}&format=json`;
+      const response = await fetchWithTimeout(oembedUrl, {}, 10000);
+      if (response.ok) {
+        const data = await response.json();
+        card.title = cleanCardText(data.title, card.title);
+        card.description = cleanCardText(
+          data.author_name ? `YouTube video by ${data.author_name}` : card.description,
+          card.description,
+        );
+        thumbnailUrl = data.thumbnail_url || null;
+      }
+    } catch (err) {
+      console.warn('[post-thread] YouTube oEmbed failed:', err.message);
     }
-  } catch (err) {
-    console.warn('[post-thread] YouTube oEmbed failed:', err.message);
-  }
 
-  if (!thumbnailUrl) {
-    const videoId = parseYouTubeVideoId(uri);
-    if (videoId) thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    if (!thumbnailUrl) {
+      thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    }
+  } else {
+    thumbnailUrl = await extractArticleImageUrl(uri);
   }
 
   try {
     const thumb = await uploadThumbnailBlob(agent, thumbnailUrl);
     if (thumb) card.thumb = thumb;
   } catch (err) {
-    console.warn('[post-thread] thumbnail upload failed:', err.message);
+    console.warn('[embed] thumbnail upload failed:', err.message);
   }
 
   return {
@@ -279,8 +329,16 @@ app.get('/session/debug', async (req, res) => {
 
 app.get('/auth/start', async (req, res, next) => {
   try {
-    const handle = (req.query.handle || BSKY_EXPECTED_HANDLE)?.toString().replace(/^@/, '');
+    if (!hasValidInternalToken(req, true)) {
+      return res.status(403).send('forbidden');
+    }
+    const expected = normalizeHandle(BSKY_EXPECTED_HANDLE);
+    const requested = normalizeHandle(req.query.handle);
+    const handle = requested || expected;
     if (!handle) return res.status(400).send('missing ?handle');
+    if (expected && handle !== expected) {
+      return res.status(403).send('handle does not match BSKY_EXPECTED_HANDLE');
+    }
 
     const url = await client.authorize(handle);
     return res.redirect(url);
@@ -292,10 +350,19 @@ app.get('/auth/start', async (req, res, next) => {
 app.get('/oauth/callback', async (req, res, next) => {
   try {
     const params = new URLSearchParams(req.url.split('?')[1] || '');
+    if (!params.get('state') || !params.get('code')) {
+      return res.status(400).type('text/plain').send('Missing OAuth state or code parameter.');
+    }
     const { session } = await client.callback(params);
 
     const agent = new Agent(session);
     const profile = await agent.getProfile({ actor: agent.did }).catch(() => null);
+    const expected = normalizeHandle(BSKY_EXPECTED_HANDLE);
+    const actual = normalizeHandle(profile?.data?.handle);
+    if (expected && actual && actual !== expected) {
+      await sessionStore.del(session.did).catch(() => {});
+      return res.status(403).type('text/plain').send(`Unauthorized handle: expected ${expected}`);
+    }
 
     res
       .type('text/plain')
@@ -311,20 +378,41 @@ app.get('/oauth/callback', async (req, res, next) => {
 
 app.post('/post-thread', async (req, res, next) => {
   try {
-    const token = req.get('X-Internal-Token') || '';
-    if (token !== INTERNAL_API_TOKEN) return res.status(403).json({ error: 'forbidden' });
+    if (!hasValidInternalToken(req)) return res.status(403).json({ error: 'forbidden' });
 
-    const { firstText, secondText, firstEmbed } = req.body;
+    const { firstText, secondText, firstEmbed, existingRoot } = req.body;
     if (!firstText || !secondText) {
       return res.status(400).json({ error: 'missing firstText or secondText' });
     }
 
     const agent = await restoreBotAgent();
-    const embed = firstEmbed ? await buildExternalEmbed(agent, firstEmbed) : null;
-    const firstPost = await agent.post(buildPost(firstText, undefined, postCharLimit, embed));
-    await agent.post(buildPost(secondText, { root: firstPost, parent: firstPost }, postCharLimit));
+    let firstPost = null;
+    if (existingRoot?.uri && existingRoot?.cid) {
+      firstPost = { uri: String(existingRoot.uri), cid: String(existingRoot.cid) };
+    } else {
+      const embed = firstEmbed ? await buildExternalEmbed(agent, firstEmbed) : null;
+      firstPost = await agent.post(buildPost(firstText, undefined, postCharLimit, embed));
+    }
 
-    return res.json({ ok: true });
+    try {
+      const secondPost = await agent.post(buildPost(secondText, { root: firstPost, parent: firstPost }, postCharLimit));
+      return res.json({
+        ok: true,
+        rootUri: firstPost.uri,
+        rootCid: firstPost.cid,
+        replyUri: secondPost?.uri,
+        replyCid: secondPost?.cid,
+      });
+    } catch (replyErr) {
+      console.error('[post-thread] reply failed after root posted:', replyErr);
+      return res.status(502).json({
+        ok: false,
+        error: 'reply_failed',
+        message: replyErr.message,
+        rootUri: firstPost.uri,
+        rootCid: firstPost.cid,
+      });
+    }
   } catch (err) {
     console.error('[post-thread] error:', err);
     return next(err);
