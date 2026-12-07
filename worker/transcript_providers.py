@@ -329,7 +329,6 @@ def fetch_with_ytdlp(video_id: str, settings: TranscriptSettings, proxy_url: str
     ydl_opts = {
         "quiet": True,
         "skip_download": True,
-        "ignore_no_formats_error": True,
         "sleep_requests": settings.ytdlp_sleep_requests,
         "socket_timeout": settings.ytdlp_socket_timeout_seconds,
         "retries": settings.ytdlp_retries,
@@ -891,6 +890,11 @@ def fetch_transcript(
             log("transcript ok", video_id, result.provider)
             return result
         except TranscriptError as exc:
+            has_prior_block = any(err.error_type in BLOCKED_TRANSCRIPT_ERROR_TYPES for err in errors)
+            if provider_name == "yt-dlp-caption" and exc.error_type == "NoCaptionTrack" and has_prior_block:
+                log("caption track diagnostic (untrusted after IP block)", video_id, str(exc))
+                errors.append(TranscriptError(str(exc), "PlayerResponseBlocked", transient=True))
+                continue
             errors.append(exc)
             log("transcript provider failed", video_id, provider_name, exc.error_type)
             if provider_name == "yt-dlp-caption" and exc.error_type == "NoCaptionTrack":

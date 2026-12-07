@@ -154,6 +154,43 @@ class AuditOptimizationTests(unittest.TestCase):
             "https",
         )
 
+    def test_blocked_direct_ytdlp_nocaptiontrack_falls_through_to_proxies(self):
+        transcript_providers.PROXY_HEALTH_CACHE.clear()
+        settings = transcript_providers.TranscriptSettings(
+            proxy_enabled=True,
+            proxy_sources=["proxylist"],
+            proxy_attempts=1,
+            proxy_reputation_enabled=False,
+            proxy_ytdlp_enabled=False,
+        )
+        expected = transcript_providers.TranscriptResult(
+            full_text="Portland Trail Blazers segment",
+            segments=[(10.0, 3.0, "Portland Trail Blazers segment")],
+            provider="youtube-transcript-api-proxy",
+        )
+
+        with patch(
+            "transcript_providers.fetch_with_youtube_transcript_api",
+            side_effect=[
+                transcript_providers.TranscriptError("blocked", "RequestBlocked", transient=True),
+                expected,
+            ],
+        ) as yta_mock, patch(
+            "transcript_providers.fetch_with_ytdlp",
+            side_effect=transcript_providers.TranscriptError(
+                "yt-dlp: no English json3 or vtt caption track found; subtitles=none; automatic_captions=none",
+                "NoCaptionTrack",
+                transient=False,
+            ),
+        ), patch(
+            "transcript_providers._raw_proxy_list_factory",
+            return_value=lambda: "http://5.6.7.8:8080",
+        ):
+            result = transcript_providers.fetch_transcript("vid999", settings, log=lambda *a: None)
+
+        self.assertEqual(result, expected)
+        self.assertEqual(yta_mock.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

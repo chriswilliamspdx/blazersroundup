@@ -2182,6 +2182,43 @@ def poll_once(settings: WorkerSettings, db: Database, summarizer: GeminiSummariz
             time.sleep(settings.scan_pause_seconds)
 
 
+FALSE_NOCAPTION_RECHECK_STATE_KEY = "recheck_nocaption_20261206"
+FALSE_NOCAPTION_VIDEO_IDS = (
+    "Y6f5z-7N2zs",
+    "lw1Bf2TvOp8",
+    "xacgVZrSY9I",
+    "2Zv2HvJZmVk",
+    "W9LxTJTpYi0",
+    "cAMEqtrQK88",
+    "gxrAycQVL4U",
+    "d4S7OIQkJU0",
+    "HD5OoMvjSJo",
+    "lO6lt_aEnJM",
+    "Jjl___L0UUM",
+    "rqgRINqhjoM",
+    "mtMS-BOQfDo",
+    "aJfnw0rode8",
+    "0nWCzS0FE20",
+    "oTTnl_TQqwc",
+    "-rCBI1hzKLk",
+    "t5O7-GybCxs",
+    "8_t7CxJLhZA",
+)
+
+
+def requeue_false_nocaption_videos_once(settings: WorkerSettings, db: Database):
+    if settings.dry_run:
+        return
+    if db.get_state(FALSE_NOCAPTION_RECHECK_STATE_KEY) == "1":
+        return
+    db.exec(
+        "delete from seen_episodes where spotify_episode_id = any(%s)",
+        [list(FALSE_NOCAPTION_VIDEO_IDS)],
+    )
+    db.set_state(FALSE_NOCAPTION_RECHECK_STATE_KEY, "1")
+    log("requeued false NoCaptionTrack candidates for proxy recheck:", len(FALSE_NOCAPTION_VIDEO_IDS))
+
+
 def loop():
     settings = WorkerSettings.from_env()
     config = load_config(settings)
@@ -2192,6 +2229,7 @@ def loop():
     db.ensure_schema()
     if news_settings.enabled:
         ensure_news_schema(db)
+    requeue_false_nocaption_videos_once(settings, db)
     if settings.reset_feed_state:
         db.reset_feed_state()
         log("RESET_FEED_STATE enabled: feed baselines and transcript retry state were cleared")
